@@ -25,7 +25,13 @@ usernames, tokens or deployment details. Those live in gitignored files: `config
   second sensor (leads when cooling, lags when heating). `outside_temperature` is the outdoor
   unit, 1 °C resolution, `None` while off. `runtime_minutes` is a lifetime counter.
 - `general.coarse_temperature` is garbage in fine mode; use `general.temperature` (property).
-- `energy.power_watt` is live draw (outdoor unit included); `energy.energy_hecto_watt_hour` is a
+- `energy.power_watt` / `energy.energy_hecto_watt_hour` are **per indoor unit**, even on a
+  multi-split: two indoor units on one outdoor unit reported ~750 W (heating) vs 1 W (off) and
+  very different lifetime counters. Probably each indoor unit's share of the outdoor unit's
+  consumption (compressor included); not verified that the shares sum to the real outdoor draw.
+  `outdoor` config field/label groups units by outdoor unit. Indoor units on the same outdoor
+  unit read the same `outside_temperature`.
+- `energy.energy_hecto_watt_hour` is a
   **16-bit** lifetime counter in 100 Wh → wraps at 6553.5 kWh. Exported as a counter so
   `increase()` treats the wrap as a reset.
 - Setting AUTO mode writes value 8; reading back may give a raw int instead of the enum
@@ -43,7 +49,8 @@ The AC's own reading is biased (seen +2.7 °C while heating, ~−1 °C idle) and
 works: show both, the room sensor (Ecowitt WH31, `sensor` label) as the truth.
 
 ## Metrics
-Prefix `mitsubishi_ac_`, labels `unit` (config id), `room`, `sensor` (same label name as
+Prefix `mitsubishi_ac_`, labels `unit` (config id), `room`, `outdoor` (outdoor unit group),
+`sensor` (same label name as
 ecowitt-exporter's `ecowitt_temp{sensor="chN"}` so PromQL can join on it). Enums are state
 sets as gauges with an extra label (`mode{mode=...}`, `fan_speed{speed=...}`, ...). When a unit
 has not polled successfully for 3 intervals + 30 s, only `up`, `poll_errors_total`, timestamps

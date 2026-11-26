@@ -136,6 +136,8 @@ class Unit:
             "id": self.cfg.id,
             "name": self.cfg.name,
             "sensor": self.cfg.sensor or None,
+            "outdoor": self.cfg.outdoor or None,
+            "model": self.cfg.model or None,
             "online": self.online,
             "stale": not self.fresh(),
             "last_poll": self.last_poll,

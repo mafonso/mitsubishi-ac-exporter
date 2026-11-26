@@ -59,7 +59,7 @@ class FakeController:
                 "Unit Information": {"Unit type": "RAC"}}
 
 
-CFG = {"units": [{"id": "office", "name": "Office", "host": "192.0.2.1", "sensor": "ch3"}]}
+CFG = {"units": [{"id": "office", "name": "Office", "host": "192.0.2.1", "sensor": "ch3", "outdoor": "b"}]}
 
 
 @pytest.fixture
@@ -100,7 +100,7 @@ def test_parse_control():
 def test_metrics(setup):
     client, *_ = setup
     body = client.get("/metrics").get_data(as_text=True)
-    lbl = 'room="Office",sensor="ch3",unit="office"'
+    lbl = 'outdoor="b",room="Office",sensor="ch3",unit="office"'
     assert f"mitsubishi_ac_up{{{lbl}}} 1.0" in body
     assert f'mitsubishi_ac_mode{{mode="heat",{lbl}}} 1.0' in body
     assert f'mitsubishi_ac_mode{{mode="cool",{lbl}}} 0.0' in body
@@ -116,7 +116,7 @@ def test_offline_unit_drops_values(setup):
     unit.last_success -= 1000
     unit.poll()
     body = client.get("/metrics").get_data(as_text=True)
-    assert 'mitsubishi_ac_up{room="Office",sensor="ch3",unit="office"} 0.0' in body
+    assert 'mitsubishi_ac_up{outdoor="b",room="Office",sensor="ch3",unit="office"} 0.0' in body
     assert "mitsubishi_ac_room_temperature_celsius{" not in body
     assert "mitsubishi_ac_poll_errors_total" in body
     v = client.get("/api/units/office").get_json()

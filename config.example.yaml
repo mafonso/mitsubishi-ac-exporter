@@ -14,7 +14,11 @@ units:
     name: Living Room     # `room` label
     host: 192.0.2.10      # adapter IP
     sensor: ch1           # room sensor channel, `sensor` label (same as ecowitt_temp)
+    outdoor: outdoor-1    # optional: outdoor unit it is on (multi-split), `outdoor` label
+    model: MSZ-AP50VGK    # optional: indoor unit model (adapter_info label)
   - id: office
     name: Office
     host: 192.0.2.11
     sensor: ch3
+    outdoor: outdoor-1
+    model: MSZ-AP25VGK

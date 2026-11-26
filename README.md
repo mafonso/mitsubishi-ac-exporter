@@ -32,7 +32,8 @@ as an argument; default `/config/config.yaml`), `ROOM_SENSORS_URL`.
 ## Configuration
 
 See [config.example.yaml](config.example.yaml). Each unit has an `id` (URL and `unit` label),
-a `name` (`room` label), the adapter `host`, and optionally `sensor`, the channel of a room
+a `name` (`room` label), the adapter `host`, optionally `outdoor` (which outdoor unit it is on,
+for multi-splits; `outdoor` label) and `model`, and optionally `sensor`, the channel of a room
 sensor in [ecowitt-exporter](https://github.com/mafonso/ecowitt-exporter). With
 `room_sensors.url` set, the API and web page show that sensor's temperature and humidity next
 to the AC's own reading, which is often off by 1–3 °C.
@@ -60,7 +61,7 @@ and the cache refreshes then.
 
 ## Metrics
 
-All metrics have the labels `unit`, `room` and `sensor`.
+All metrics have the labels `unit`, `room`, `sensor` and `outdoor`.
 
 | Metric | |
 |---|---|
@@ -70,9 +71,9 @@ All metrics have the labels `unit`, `room` and `sensor`.
 | `mitsubishi_ac_target_temperature_celsius` | target |
 | `mitsubishi_ac_room_temperature_celsius` | indoor unit's room reading |
 | `mitsubishi_ac_room_temperature_2_celsius` | second indoor unit sensor |
-| `mitsubishi_ac_outside_temperature_celsius` | outdoor unit (absent while off) |
-| `mitsubishi_ac_power_watts` | live electrical draw |
-| `mitsubishi_ac_energy_watt_hours_total` | lifetime energy counter (100 Wh resolution, wraps at 6553.5 kWh: use `increase()`) |
+| `mitsubishi_ac_outside_temperature_celsius` | outdoor unit, as seen by this indoor unit (absent while off) |
+| `mitsubishi_ac_power_watts` | live electrical power the unit attributes to itself (see multi-splits below) |
+| `mitsubishi_ac_energy_watt_hours_total` | lifetime energy attributed to this indoor unit (100 Wh resolution, wraps at 6553.5 kWh: use `increase()`) |
 | `mitsubishi_ac_runtime_seconds_total` | lifetime operating time |
 | `mitsubishi_ac_operating` | 1 while the unit reports operating |
 | `mitsubishi_ac_fan_speed{speed}`, `mitsubishi_ac_vane_vertical{position}`, `mitsubishi_ac_vane_horizontal{position}` | state sets |
@@ -81,7 +82,7 @@ All metrics have the labels `unit`, `room` and `sensor`.
 | `mitsubishi_ac_remote_lock{function}` | IR remote locks: power/mode/temperature |
 | `mitsubishi_ac_error_code`, `mitsubishi_ac_abnormal` | unit error code (0x8000 = none) |
 | `mitsubishi_ac_wifi_rssi_dbm` | adapter signal |
-| `mitsubishi_ac_adapter_info{model,firmware,unit_type,cloud,serial,mac}` | adapter details |
+| `mitsubishi_ac_adapter_info{model,indoor_model,firmware,unit_type,cloud,serial,mac}` | adapter details |
 | `mitsubishi_ac_poll_duration_seconds`, `mitsubishi_ac_last_poll_success_timestamp_seconds`, `mitsubishi_ac_poll_errors_total` | poller health |
 | `mitsubishi_ac_commands_total{unit,result}` | control requests |
 
@@ -90,6 +91,20 @@ Example: compare the AC's reading with the room sensor:
 ```promql
 mitsubishi_ac_room_temperature_celsius
   - on(sensor) ecowitt_temp{unit="c"}
+```
+
+### Multi-splits
+
+On a multi-split each indoor unit has its own adapter and reports its own power and energy
+figures, not the outdoor unit's total. With two indoor units on one outdoor unit, one heating
+reported ~750 W and the idle one 1 W, and their lifetime counters differ by thousands of kWh.
+The figures look like each indoor unit's share of the outdoor unit's consumption (it includes
+the compressor); whether the shares add up exactly to the outdoor unit's real draw is not
+verified. Set `outdoor` per unit to sum per outdoor unit:
+
+```promql
+sum by (outdoor) (mitsubishi_ac_power_watts)
+sum by (outdoor) (increase(mitsubishi_ac_energy_watt_hours_total[1d])) / 1000
 ```
 
 `probe.py <host>...` prints one unit's raw state as JSON (read-only).

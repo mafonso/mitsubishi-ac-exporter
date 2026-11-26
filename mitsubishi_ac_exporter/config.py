@@ -17,6 +17,8 @@ class UnitConfig:
     name: str  # human-readable room name (`room` label)
     host: str  # adapter IP or hostname
     sensor: str = ""  # matching room sensor channel (e.g. Ecowitt "ch1"), `sensor` label
+    outdoor: str = ""  # outdoor unit this indoor unit is on (multi-split grouping), `outdoor` label
+    model: str = ""  # indoor unit model, informational
 
 
 @dataclasses.dataclass(frozen=True)
@@ -54,7 +56,16 @@ def parse(data: dict, env: dict[str, str] | None = None) -> Config:
         if uid in seen:
             raise ValueError(f"config: duplicate unit id {uid!r}")
         seen.add(uid)
-        units.append(UnitConfig(id=uid, name=str(u.get("name") or uid), host=host, sensor=str(u.get("sensor") or "")))
+        units.append(
+            UnitConfig(
+                id=uid,
+                name=str(u.get("name") or uid),
+                host=host,
+                sensor=str(u.get("sensor") or ""),
+                outdoor=str(u.get("outdoor") or ""),
+                model=str(u.get("model") or ""),
+            )
+        )
 
     room = data.get("room_sensors") or {}
     return Config(

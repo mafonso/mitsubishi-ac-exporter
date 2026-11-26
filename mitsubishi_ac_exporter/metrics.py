@@ -7,11 +7,11 @@ from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily, InfoM
 from . import state
 
 P = "mitsubishi_ac_"
-LABELS = ["unit", "room", "sensor"]
+LABELS = ["unit", "room", "sensor", "outdoor"]
 
 
 def _labels(u) -> list[str]:
-    return [u.cfg.id, u.cfg.name, u.cfg.sensor]
+    return [u.cfg.id, u.cfg.name, u.cfg.sensor, u.cfg.outdoor]
 
 
 class UnitCollector:
@@ -35,7 +35,7 @@ class UnitCollector:
         errors = CounterMetricFamily(P + "poll_errors", "Failed status polls", labels=LABELS)
         energy = CounterMetricFamily(
             P + "energy_watt_hours",
-            "Lifetime energy counter from the unit (100 Wh resolution; the device counter wraps at 6553.5 kWh)",
+            "Lifetime energy attributed to this indoor unit (100 Wh resolution; the device counter wraps at 6553.5 kWh)",
             labels=LABELS,
         )
         runtime = CounterMetricFamily(P + "runtime_seconds", "Lifetime operating time reported by the unit", labels=LABELS)
@@ -57,6 +57,7 @@ class UnitCollector:
                         k: str(v)
                         for k, v in {
                             "model": ui.get("model"),
+                            "indoor_model": u.cfg.model or None,
                             "firmware": ui.get("firmware"),
                             "unit_type": ui.get("unit_type"),
                             "cloud": ui.get("cloud"),
@@ -101,14 +102,14 @@ class UnitCollector:
                 "room_temperature_2",
                 "Second indoor unit temperature sensor (leads when cooling, lags when heating)",
             )
-            num("outside_temperature_celsius", "outside_temperature", "Outdoor unit temperature (absent while off)")
+            num("outside_temperature_celsius", "outside_temperature", "Outdoor unit temperature as seen by this indoor unit (absent while off)")
             stateset("fan_speed", "fan_speed", "speed", state.FAN_SPEEDS, "Fan speed setting (1 for the current one)")
             stateset("vane_vertical", "vane_vertical", "position", state.VANES_VERTICAL, "Vertical vane setting")
             stateset("vane_horizontal", "vane_horizontal", "position", state.VANES_HORIZONTAL, "Horizontal vane setting")
             stateset("auto_mode", "auto_mode", "state", state.AUTO_MODES, "What AUTO mode is currently doing")
             flag("power_saving", "power_saving", "1 if power saving (econo cool) is on")
             flag("operating", "operating", "1 while the unit reports it is operating")
-            num("power_watts", "power_watts", "Current electrical power draw (indoor and outdoor unit)")
+            num("power_watts", "power_watts", "Electrical power attributed to this indoor unit by the unit itself (on a multi-split, its share of the outdoor unit)")
             num("error_code", "error_code", "Unit error code (32768 = 0x8000 = no error)")
             flag("abnormal", "abnormal", "1 if the unit reports an error code")
             if "remote_lock" in d:
