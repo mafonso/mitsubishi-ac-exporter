@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# local-only: real addresses, serials, deployment details
+config.yaml
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/

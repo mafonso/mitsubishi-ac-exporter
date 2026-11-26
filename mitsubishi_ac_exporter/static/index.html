@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air Conditioners</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --fg: #1d2330; --muted: #6b7280; --line: #e3e6eb;
+    --accent: #2563eb; --heat: #dc5b23; --cool: #1f7ad6; --ok: #15803d; --bad: #b91c1c;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151b; --card: #1b2029; --fg: #e6e9ef; --muted: #9aa3b2; --line: #2c3340;
+            --accent: #60a5fa; --heat: #f08a5d; --cool: #5aa9f0; --ok: #4ade80; --bad: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+           padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0; }
+  .muted { color: var(--muted); }
+  main { display: grid; gap: 16px; padding: 0 16px 24px; max-width: 1200px; margin: 0 auto;
+         grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card.off .big { color: var(--muted); }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .top h2 { font-size: 17px; margin: 0; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .pill.heat { color: var(--heat); border-color: var(--heat); }
+  .pill.cool { color: var(--cool); border-color: var(--cool); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  .temps { display: flex; gap: 20px; margin: 12px 0; }
+  .big { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .lbl { font-size: 12px; color: var(--muted); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .controls { display: none; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; gap: 8px;
+              grid-template-columns: 1fr 1fr; }
+  body.can-control .controls { display: grid; }
+  .controls label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+  select, input, button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+                          border-radius: 8px; padding: 6px 8px; min-height: 36px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row input { width: 100%; }
+  .wide { grid-column: 1 / -1; }
+  .msg { font-size: 12px; min-height: 1em; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  #tokenbox { display: flex; gap: 6px; align-items: center; }
+  #tokenbox input { width: 180px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Air Conditioners</h1><div class="muted" id="status">Loading…</div></div>
+  <div id="tokenbox">
+    <input id="token" type="password" placeholder="Control token" autocomplete="current-password">
+    <button id="savetoken">Unlock</button>
+  </div>
+</header>
+<main id="units"></main>
+<script>
+const MODES = ["heat", "cool", "dry", "fan", "auto"];
+const FANS = ["auto", "1", "2", "3", "4", "5"];
+const VV = ["auto", "1", "2", "3", "4", "5", "swing"];
+const VH = ["auto", "far_left", "left", "center", "right", "far_right", "left_center", "center_right",
+            "left_right", "left_center_right", "swing"];
+let controlEnabled = false;
+let editing = null; // unit id whose controls are being edited: skip re-rendering them
+
+function getToken() { try { return localStorage.getItem("acToken") || ""; } catch { return ""; } }
+function setToken(t) { try { t ? localStorage.setItem("acToken", t) : localStorage.removeItem("acToken"); } catch {} }
+
+const fmt = (v, unit = "", d = 1) => v == null ? "–" : `${Number(v).toFixed(d)}${unit}`;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const opts = (list, cur) => list.map(v => `<option${v === cur ? " selected" : ""}>${v}</option>`).join("");
+const ago = t => { if (!t) return "never"; const s = Math.round(Date.now() / 1000 - t);
+                   return s < 90 ? `${s}s ago` : `${Math.round(s / 60)} min ago`; };
+
+function card(u) {
+  const s = u.state || {};
+  const rs = u.room_sensor;
+  const on = s.power;
+  const modeCls = s.mode === "heat" ? "heat" : s.mode === "cool" ? "cool" : "";
+  const pill = !u.online ? `<span class="pill bad">offline</span>`
+             : s.abnormal ? `<span class="pill bad">error ${s.error_code}</span>`
+             : on ? `<span class="pill ${modeCls}">${esc(s.mode)} → ${fmt(s.target_temperature, "°")}</span>`
+             : `<span class="pill">off</span>`;
+  return `
+  <section class="card${on ? "" : " off"}" data-id="${esc(u.id)}">
+    <div class="top"><h2>${esc(u.name)}</h2>${pill}</div>
+    <div class="temps">
+      <div><div class="big">${fmt(rs?.temperature, "°")}</div><div class="lbl">Room sensor${rs?.humidity != null ? " · " + fmt(rs.humidity, "%", 0) : ""}</div></div>
+      <div><div class="big">${fmt(s.room_temperature, "°")}</div><div class="lbl">AC reading</div></div>
+    </div>
+    <dl>
+      <dt>Power</dt><dd>${s.power_watts ?? "–"} W${s.operating ? "" : " (idle)"}</dd>
+      <dt>Outside</dt><dd>${fmt(s.outside_temperature, "°", 0)}</dd>
+      <dt>Fan / vanes</dt><dd>${esc(s.fan_speed ?? "–")} / ${esc(s.vane_vertical ?? "–")}, ${esc(s.vane_horizontal ?? "–")}</dd>
+      <dt>Wi-Fi</dt><dd>${u.adapter?.rssi != null ? u.adapter.rssi + " dBm" : "–"}</dd>
+      <dt>Updated</dt><dd>${ago(u.last_success)}${u.error ? " · " + esc(u.error) : ""}</dd>
+    </dl>
+    <div class="controls">
+      <button class="wide ${on ? "" : "primary"}" data-act="power">${on ? "Turn off" : "Turn on"}</button>
+      <label>Mode<select name="mode">${opts(MODES, s.mode)}</select></label>
+      <label>Target °C<div class="row">
+        <button data-act="dn" aria-label="Lower">−</button>
+        <input name="target_temperature" type="number" min="16" max="31" step="0.5" value="${s.target_temperature ?? 21}">
+        <button data-act="up" aria-label="Raise">+</button></div></label>
+      <label>Fan<select name="fan_speed">${opts(FANS, s.fan_speed)}</select></label>
+      <label>Vane ↕<select name="vane_vertical">${opts(VV, s.vane_vertical)}</select></label>
+      <label class="wide">Vane ↔<select name="vane_horizontal">${opts(VH, s.vane_horizontal)}</select></label>
+      <button class="wide primary" data-act="apply">Apply</button>
+      <div class="msg wide"></div>
+    </div>
+  </section>`;
+}
+
+async function load() {
+  try {
+    const r = await fetch("api/units");
+    const d = await r.json();
+    controlEnabled = d.control_enabled;
+    document.getElementById("tokenbox").style.display = controlEnabled ? "" : "none";
+    document.body.classList.toggle("can-control", controlEnabled && !!getToken());
+    const main = document.getElementById("units");
+    for (const u of d.units) {
+      const html = card(u);
+      let el = main.querySelector(`[data-id="${CSS.escape(u.id)}"]`);
+      if (el && editing === u.id) continue;
+      const tmp = document.createElement("div"); tmp.innerHTML = html;
+      el ? el.replaceWith(tmp.firstElementChild) : main.appendChild(tmp.firstElementChild);
+    }
+    const online = d.units.filter(u => u.online).length;
+    document.getElementById("status").textContent = `${online}/${d.units.length} online · ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    document.getElementById("status").textContent = "Cannot reach the service: " + e;
+  }
+}
+
+async function send(id, body, msg) {
+  msg.className = "msg wide"; msg.textContent = "Sending…";
+  try {
+    const r = await fetch(`api/units/${encodeURIComponent(id)}`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + getToken()},
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (!r.ok) { msg.className = "msg wide bad"; msg.textContent = d.error || r.statusText;
+                 if (r.status === 401) { setToken(""); document.body.classList.remove("can-control"); } return; }
+    msg.className = "msg wide ok"; msg.textContent = "Sent. The unit confirms in a few seconds.";
+    editing = null;
+    setTimeout(load, 7000);
+  } catch (e) { msg.className = "msg wide bad"; msg.textContent = String(e); }
+}
+
+document.getElementById("units").addEventListener("focusin", e => {
+  const c = e.target.closest(".controls"); if (c) editing = c.closest(".card").dataset.id;
+});
+document.getElementById("units").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const cardEl = b.closest(".card"), id = cardEl.dataset.id, msg = cardEl.querySelector(".msg");
+  const t = cardEl.querySelector('[name="target_temperature"]');
+  const act = b.dataset.act;
+  if (act === "up" || act === "dn") {
+    editing = id; t.value = Math.min(31, Math.max(16, Number(t.value) + (act === "up" ? 0.5 : -0.5))); return;
+  }
+  if (act === "power") { send(id, {power: !cardEl.classList.contains("off") ? false : true}, msg); return; }
+  const body = {target_temperature: Number(t.value)};
+  for (const n of ["mode", "fan_speed", "vane_vertical", "vane_horizontal"]) body[n] = cardEl.querySelector(`[name="${n}"]`).value;
+  send(id, body, msg);
+});
+document.getElementById("savetoken").addEventListener("click", () => {
+  setToken(document.getElementById("token").value.trim());
+  document.getElementById("token").value = "";
+  load();
+});
+document.getElementById("token").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("savetoken").click(); });
+
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Copy to config.yaml (gitignored) and fill in your units.
+# Environment: CONTROL_TOKEN (enables POST /api/units/<id>), PORT, LOG_LEVEL, CONFIG (file path).
+poll_interval: 30         # seconds between status polls per unit
+unit_info_interval: 300   # seconds between /unitinfo reads (RSSI, firmware)
+port: 8089
+
+# Optional: show room sensor readings (ecowitt-exporter) next to the AC reading.
+# room_sensors:
+#   url: http://ecowitt-exporter:8088/metrics
+#   interval: 60
+
+units:
+  - id: living-room       # used in URLs and the `unit` label
+    name: Living Room     # `room` label
+    host: 192.0.2.10      # adapter IP
+    sensor: ch1           # room sensor channel, `sensor` label (same as ecowitt_temp)
+  - id: office
+    name: Office
+    host: 192.0.2.11
+    sensor: ch3
