@@ -71,9 +71,9 @@ All metrics have the labels `unit`, `room`, `sensor` and `outdoor`.
 | `mitsubishi_ac_target_temperature_celsius` | target |
 | `mitsubishi_ac_room_temperature_celsius` | indoor unit's room reading |
 | `mitsubishi_ac_room_temperature_2_celsius` | second indoor unit sensor |
-| `mitsubishi_ac_outside_temperature_celsius` | outdoor unit, as seen by this indoor unit (absent while off) |
-| `mitsubishi_ac_power_watts` | live electrical power the unit attributes to itself (see multi-splits below) |
-| `mitsubishi_ac_energy_watt_hours_total` | lifetime energy attributed to this indoor unit (100 Wh resolution, wraps at 6553.5 kWh: use `increase()`) |
+| `mitsubishi_ac_outside_temperature_celsius` | outdoor unit sensor, relayed by every indoor unit on it (absent when the unit has no reading) |
+| `mitsubishi_ac_power_watts` | live electrical power reported by the unit (on a multi-split: the outdoor unit's, on the master only, see below) |
+| `mitsubishi_ac_energy_watt_hours_total` | lifetime energy reported by the unit (multi-split: see below) (100 Wh resolution, wraps at 6553.5 kWh: use `increase()`) |
 | `mitsubishi_ac_runtime_seconds_total` | lifetime operating time |
 | `mitsubishi_ac_operating` | 1 while the unit reports operating |
 | `mitsubishi_ac_fan_speed{speed}`, `mitsubishi_ac_vane_vertical{position}`, `mitsubishi_ac_vane_horizontal{position}` | state sets |
@@ -95,17 +95,24 @@ mitsubishi_ac_room_temperature_celsius
 
 ### Multi-splits
 
-On a multi-split each indoor unit has its own adapter and reports its own power and energy
-figures, not the outdoor unit's total. With two indoor units on one outdoor unit, one heating
-reported ~750 W and the idle one 1 W, and their lifetime counters differ by thousands of kWh.
-The figures look like each indoor unit's share of the outdoor unit's consumption (it includes
-the compressor); whether the shares add up exactly to the outdoor unit's real draw is not
-verified. Set `outdoor` per unit to sum per outdoor unit:
+On a Mitsubishi multi-split, one indoor unit is the "master" for its outdoor unit: its adapter
+reports the **outdoor unit's** power and energy (compressor included), whichever rooms are
+running. The other indoor units report only their own electronics (about 6 W with the fan
+running, 1 W in standby). Seen here: with the master switched off and another indoor unit on
+the same outdoor unit heating, the master reported ~320 W and the heating unit 6 W. The
+master's lifetime counter holds nearly all the energy (thousands of kWh against tens).
+
+So there is no per-room power or energy: per room, only on/off and `operating` mean anything.
+Set `outdoor` per unit and sum per outdoor unit (the master's figure plus a few watts of indoor
+electronics):
 
 ```promql
 sum by (outdoor) (mitsubishi_ac_power_watts)
 sum by (outdoor) (increase(mitsubishi_ac_energy_watt_hours_total[1d])) / 1000
 ```
+
+Whether the master's figure is the outdoor unit's full draw (it is the unit's own estimate) is
+not checked against a meter.
 
 `probe.py <host>...` prints one unit's raw state as JSON (read-only).
 

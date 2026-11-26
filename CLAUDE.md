@@ -23,14 +23,15 @@ usernames, tokens or deployment details. Those live in gitignored files: `config
   RSSI, firmware, adapter MAC. Poll it rarely (minutes).
 - `sensors.inside_temperature_1_fine` = the AC's room reading; `inside_temperature_2` is a
   second sensor (leads when cooling, lags when heating). `outside_temperature` is the outdoor
-  unit, 1 °C resolution, `None` while off. `runtime_minutes` is a lifetime counter.
+  unit, 1 °C resolution, `None` only when the unit has no reading (seen present while off). `runtime_minutes` is a lifetime counter.
 - `general.coarse_temperature` is garbage in fine mode; use `general.temperature` (property).
-- `energy.power_watt` / `energy.energy_hecto_watt_hour` are **per indoor unit**, even on a
-  multi-split: two indoor units on one outdoor unit reported ~750 W (heating) vs 1 W (off) and
-  very different lifetime counters. Probably each indoor unit's share of the outdoor unit's
-  consumption (compressor included); not verified that the shares sum to the real outdoor draw.
-  `outdoor` config field/label groups units by outdoor unit. Indoor units on the same outdoor
-  unit read the same `outside_temperature`.
+- Multi-splits: one indoor unit per outdoor unit is the **master**; its `energy.power_watt` /
+  `energy.energy_hecto_watt_hour` are the **outdoor unit's** (compressor included), whichever
+  rooms run. Other indoor units report only their own electronics (~6 W fan running, 1 W
+  standby). Seen: master OFF → ~320 W while another bedroom unit heated and reported 6 W; the
+  master's lifetime counter has thousands of kWh, the others tens. No per-room power/energy
+  exists: aggregate `sum by (outdoor)`. An earlier "per-room share" reading was wrong.
+  Indoor units on the same outdoor unit read the same `outside_temperature` (also while off).
 - `energy.energy_hecto_watt_hour` is a
   **16-bit** lifetime counter in 100 Wh → wraps at 6553.5 kWh. Exported as a counter so
   `increase()` treats the wrap as a reset.
